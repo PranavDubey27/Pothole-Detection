@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>PotholeVision — Real-Time Vehicle &amp; Mobile YOLO26 Detector</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 17l4-10h10l4 10" />
+            <path d="M12 7v3m0 4v3" stroke-dasharray="2 2" />
+            <ellipse cx="12" cy="15" rx="3.2" ry="1.5" fill="currentColor" stroke="none" />
+          </svg>
+        </div>
+        <div>
+          <h1>PotholeVision</h1>
+          <p class="subtitle">Vehicle &amp; Mobile Road Hazard Detection</p>
+        </div>
+      </div>
+
+      <div class="status-cluster">
+        <span class="badge badge-yolo" id="model-badge">YOLO26 Loading…</span>
+        <span class="badge badge-device" id="device-badge">Device: —</span>
+        <span class="badge badge-gps" id="gps-badge">GPS: Off</span>
+      </div>
+
+      <nav class="main-nav" aria-label="Primary sections">
+        <button class="nav-btn active" data-view="detector" type="button">Live Detector</button>
+        <button class="nav-btn" data-view="incidents" type="button">
+          Hazard Map &amp; Log <span class="count-pill" id="nav-incident-count">0</span>
+        </button>
+        <button class="nav-btn" data-view="samples" type="button">Sample Test Lab</button>
+      </nav>
+    </header>
+
+    <section class="kpi-strip" aria-label="Telemetry summary">
+      <article class="kpi-card">
+        <span class="kpi-label">Potholes Logged</span>
+        <strong class="kpi-value" id="kpi-potholes">0</strong>
+      </article>
+      <article class="kpi-card kpi-critical">
+        <span class="kpi-label">Critical Hazards</span>
+        <strong class="kpi-value" id="kpi-critical">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Road Objects</span>
+        <strong class="kpi-value" id="kpi-road-objects">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Inference Latency</span>
+        <strong class="kpi-value" id="kpi-latency">— ms</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Stream Rate</span>
+        <strong class="kpi-value" id="kpi-fps">0.0 FPS</strong>
+      </article>
+    </section>
+
+    <main class="main-content">
+      <!-- VIEW 1: LIVE DETECTOR -->
+      <section class="view active" id="view-detector">
+        <div class="workspace-grid">
+          <div class="stage-column">
+            <div class="source-tabs" role="tablist" aria-label="Input source">
+              <button class="source-tab active" data-source="camera" role="tab" aria-selected="true" type="button">
+                Mobile / Webcam
+              </button>
+              <button class="source-tab" data-source="dashcam" role="tab" aria-selected="false" type="button">
+                Vehicle Dashcam URL
+              </button>
+              <button class="source-tab" data-source="upload" role="tab" aria-selected="false" type="button">
+                Upload Image / Video
+              </button>
+            </div>
+
+            <!-- Source toolbar -->
+            <div class="source-toolbar" id="toolbar-camera">
+              <div class="toolbar-group">
+                <label class="sr-only" for="camera-select">Select Camera</label>
+                <select id="camera-select" class="input-control">
+                  <option value="">Default Rear / Environment Camera</option>
+                </select>
+                <button id="btn-refresh-cams" class="btn btn-secondary" type="button" title="Refresh camera list">
+                  Refresh
+                </button>
+              </div>
+              <div class="toolbar-group">
+                <button id="btn-start-cam" class="btn btn-primary" type="button">Start Live Detection</button>
+                <button id="btn-stop-cam" class="btn btn-danger hidden" type="button">Stop Camera</button>
+                <button id="btn-snap-log" class="btn btn-amber" type="button" disabled>Capture &amp; Log</button>
+                <label class="btn btn-secondary file-btn" title="Mobile camera capture fallback">
+                  Mobile Photo Snap
+                  <input id="mobile-capture-input" type="file" accept="image/*" capture="environment" hidden />
+                </label>
+              </div>
+            </div>
+
+            <div class="source-toolbar hidden" id="toolbar-dashcam">
+              <div class="toolbar-group grow">
+                <label class="sr-only" for="dashcam-url">Dashcam RTSP or HTTP MJPEG URL</label>
+                <input
+                  id="dashcam-url"
+                  class="input-control grow"
+                  type="url"
+                  placeholder="http://192.168.1.50:8080/video or rtsp://user:pass@ip:554/stream"
+                />
+                <input
+                  id="dashcam-label"
+                  class="input-control"
+                  type="text"
+                  value="Vehicle Front Dashcam"
+                  placeholder="Camera label"
+                />
+              </div>
+              <div class="toolbar-group">
+                <button id="btn-connect-dashcam" class="btn btn-primary" type="button">Connect Stream</button>
+                <button id="btn-stop-dashcam" class="btn btn-danger hidden" type="button">Disconnect</button>
+              </div>
+            </div>
+
+            <div class="source-toolbar hidden" id="toolbar-upload">
+              <div class="toolbar-group grow">
+                <label class="btn btn-primary file-btn">
+                  Choose Road Image or Dashcam Video
+                  <input id="media-upload-input" type="file" accept="image/*,video/*" hidden />
+                </label>
+                <span class="hint-text" id="upload-filename">Supports JPG, PNG, WebP, MP4, WebM, MOV</span>
+              </div>
+              <div class="toolbar-group">
+                <button id="btn-run-upload" class="btn btn-amber" type="button" disabled>Analyze with YOLO26</button>
+              </div>
+            </div>
+
+            <div class="notice-banner hidden" id="camera-warning"></div>
+
+            <!-- Critical Hazard Alert Banner -->
+            <div class="hazard-alert hidden" id="critical-alert" role="alert">
+              <span class="alert-dot"></span>
+              <span id="critical-alert-text">CRITICAL POTHOLE DETECTED AHEAD</span>
+            </div>
+
+            <!-- Viewport Stage -->
+            <div class="viewport-card" id="viewport-card">
+              <div class="viewport-hud-top">
+                <span class="hud-pill" id="hud-state">STANDBY</span>
+                <span class="hud-pill" id="hud-counts">0 Potholes · 0 Road Objects</span>
+                <span class="hud-pill" id="hud-gps-live">GPS: Waiting</span>
+              </div>
+
+              <div class="viewport-media-wrap" id="media-wrap">
+                <video id="live-video" playsinline muted autoplay class="hidden"></video>
+                <img id="result-image" alt="YOLO26 detection output" class="hidden" />
+                <canvas id="overlay-canvas"></canvas>
+
+                <div class="empty-stage" id="empty-stage">
+                  <div class="empty-icon" aria-hidden="true">📷</div>
+                  <h2>Ready for Road &amp; Pothole Scanning</h2>
+                  <p>
+                    Start your <strong>Mobile / Vehicle Camera</strong> for real-time YOLO26 streaming,
+                    connect a <strong>Dashcam RTSP/HTTP URL</strong>, or upload a road photo/video.
+                  </p>
+                  <div class="empty-actions">
+                    <button id="btn-quick-start" class="btn btn-primary" type="button">Start Camera Now</button>
+                    <button id="btn-go-samples" class="btn btn-secondary" type="button">Try Sample Road Images</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Video Timeline Scrub Bar (shown after video analysis) -->
+              <div class="video-player-bar hidden" id="video-player-bar">
+                <button id="btn-video-play" class="btn btn-secondary" type="button">Play</button>
+                <input id="video-scrubber" type="range" min="0" max="0" value="0" />
+                <span class="mono-text" id="video-time-label">0.0s</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Controls & Live Detections -->
+          <aside class="controls-column">
+            <section class="panel">
+              <h3>YOLO26 Engine Settings</h3>
+
+              <div class="field">
+                <label for="mode-select">Detection Mode</label>
+                <select id="mode-select" class="input-control">
+                  <option value="dual_road" selected>Dual YOLO26 (Potholes + Vehicles/People)</option>
+                  <option value="pothole_only">YOLO26 Potholes Only (Fastest)</option>
+                  <option value="all_objects">Dual YOLO26 (Potholes + All 80 Objects)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label for="conf-slider">Pothole Confidence</label>
+                  <span class="mono-text" id="conf-value">0.28</span>
+                </div>
+                <input id="conf-slider" type="range" min="0.10" max="0.85" step="0.02" value="0.28" />
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label for="road-conf-slider">Vehicle / Road Confidence</label>
+                  <span class="mono-text" id="road-conf-value">0.35</span>
+                </div>
+                <input id="road-conf-slider" type="range" min="0.15" max="0.85" step="0.02" value="0.35" />
+              </div>
+
+              <div class="field">
+                <label for="imgsz-select">Inference Resolution</label>
+                <select id="imgsz-select" class="input-control">
+                  <option value="320">320px (Ultra-Fast Mobile)</option>
+                  <option value="480">480px (Balanced)</option>
+                  <option value="640" selected>640px (High Accuracy)</option>
+                </select>
+              </div>
+
+              <div class="toggle-list">
+                <label class="toggle-row">
+                  <input id="toggle-autolog" type="checkbox" checked />
+                  <span>Auto-log potholes to map &amp; DB</span>
+                </label>
+                <label class="toggle-row">
+                  <input id="toggle-gps" type="checkbox" checked />
+                  <span>Attach live GPS &amp; vehicle speed</span>
+                </label>
+                <label class="toggle-row">
+                  <input id="toggle-audio" type="checkbox" />
+                  <span>Voice / beep alert on critical hazard</span>
+                </label>
+              </div>
+            </section>
+
+            <section class="panel detections-panel">
+              <div class="panel-header">
+                <h3>Current Frame Detections</h3>
+                <span class="mono-text" id="det-summary-badge">0 items</span>
+              </div>
+              <ul class="detection-list" id="detection-list">
+                <li class="detection-empty">No detections yet. Start a stream or analyze media.</li>
+              </ul>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW 2: HAZARD MAP & INCIDENT LOG -->
+      <section class="view" id="view-incidents">
+        <div class="incidents-layout">
+          <div class="panel map-panel">
+            <div class="panel-header">
+              <h3>GPS Pothole Hazard Map</h3>
+              <span class="hint-text" id="map-status">Showing geotagged detections</span>
+            </div>
+            <div id="hazard-map" class="hazard-map"></div>
+          </div>
+
+          <div class="panel log-panel">
+            <div class="panel-header wrap">
+              <h3>Logged Pothole Incidents</h3>
+              <div class="toolbar-group">
+                <select id="severity-filter" class="input-control">
+                  <option value="all">All Severities</option>
+                  <option value="critical">Critical Only</option>
+                  <option value="moderate">Moderate Only</option>
+                  <option value="low">Low Only</option>
+                </select>
+                <a class="btn btn-secondary" href="/api/export/csv" download>Export CSV</a>
+                <a class="btn btn-secondary" href="/api/export/json" download>Export JSON</a>
+                <button id="btn-clear-incidents" class="btn btn-danger" type="button">Clear All</button>
+              </div>
+            </div>
+
+            <div class="incident-cards" id="incident-list">
+              <p class="detection-empty">No potholes logged yet.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: SAMPLE TEST LAB -->
+      <section class="view" id="view-samples">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Sample Road &amp; Pothole Test Lab</h3>
+              <p class="hint-text">Click any real road image below to verify YOLO26 pothole and vehicle detection immediately.</p>
+            </div>
+            <button id="btn-refresh-samples" class="btn btn-secondary" type="button">Refresh Samples</button>
+          </div>
+          <div class="sample-grid" id="sample-grid">
+            <p class="detection-empty">Loading sample images…</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Native Snapshot Inspection Modal -->
+  <dialog id="snapshot-dialog" class="snapshot-dialog">
+    <div class="dialog-header">
+      <h3 id="dialog-title">Incident Snapshot</h3>
+      <button id="btn-close-dialog" class="btn btn-secondary" type="button">Close</button>
+    </div>
+    <div class="dialog-body">
+      <img id="dialog-img" alt="Annotated pothole incident snapshot" />
+      <div id="dialog-meta" class="dialog-meta"></div>
+    </div>
+  </dialog>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

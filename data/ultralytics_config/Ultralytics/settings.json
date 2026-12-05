@@ -1,0 +1,19 @@
+{
+  "settings_version": "0.0.8",
+  "datasets_dir": "C:\\Users\\prana\\.gemini\\antigravity\\scratch\\pothole-vision\\datasets",
+  "weights_dir": "weights",
+  "runs_dir": "runs",
+  "uuid": "9381a13470cf214f0fd351b33da99eb5bd2eb4ea14c68446694276be102f8800",
+  "sync": true,
+  "api_key": "",
+  "openai_api_key": "",
+  "clearml": true,
+  "comet": true,
+  "dvc": true,
+  "mlflow": true,
+  "raytune": true,
+  "tensorboard": false,
+  "wandb": false,
+  "vscode_msg": true,
+  "openvino_msg": true
+}
