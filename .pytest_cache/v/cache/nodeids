@@ -1,0 +1,8 @@
+[
+  "tests/test_api.py::test_detect_dashcam_video",
+  "tests/test_api.py::test_detect_pothole_image_and_persist",
+  "tests/test_api.py::test_detect_road_objects_without_false_potholes",
+  "tests/test_api.py::test_health_and_samples",
+  "tests/test_api.py::test_ssl_cert_generation",
+  "tests/test_api.py::test_websocket_live_camera_stream"
+]
